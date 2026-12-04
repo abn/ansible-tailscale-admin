@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - tailscale_settings - add ``route_selection`` (``routeSelection``), which the
+    API prefers over the now read-only ``regionalRoutingOn``. The two options are
+    mutually exclusive.

@@ -51,9 +51,26 @@ options:
     type: bool
     version_added: 1.0.0
   regional_routing_on:
-    description: Whether regional routing is available to the tailnet.
+    description:
+      - Whether regional routing is available to the tailnet.
+      - The API marks this field read-only in favour of O(route_selection).
+      - Mutually exclusive with O(route_selection).
     type: bool
     version_added: 1.0.0
+  route_selection:
+    description:
+      - How Tailscale chooses among overlapping subnet routers, app connectors,
+        exit nodes and Service hosts. Every option but the default
+        V(active-passive-failover) needs a Premium or Enterprise plan, see
+        U(https://tailscale.com/docs/features/route-selection).
+      - Mutually exclusive with O(regional_routing_on).
+    type: str
+    choices:
+      - active-passive-failover
+      - regional-routing
+      - regional-routing-failover
+      - magicroute
+    version_added: 1.1.0
   posture_identity_collection_on:
     description: Whether device posture identity collection is enabled.
     type: bool
@@ -86,7 +103,7 @@ EXAMPLES = r"""
     oauth_client_id: "{{ tailscale_oauth_client_id }}"
     oauth_client_secret: "{{ tailscale_oauth_client_secret }}"
     tailnet: "-1234567890123"
-    regional_routing_on: false
+    route_selection: active-passive-failover
 
 - name: Report what would change without writing it
   abn.tailscale.tailscale_settings:
@@ -142,6 +159,7 @@ _FIELDS = {
     "users_role_allowed_to_join_external_tailnets": "usersRoleAllowedToJoinExternalTailnets",
     "network_flow_logging_on": "networkFlowLoggingOn",
     "regional_routing_on": "regionalRoutingOn",
+    "route_selection": "routeSelection",
     "posture_identity_collection_on": "postureIdentityCollectionOn",
     "https_enabled": "httpsEnabled",
     "acls_externally_managed_on": "aclsExternallyManagedOn",
@@ -160,6 +178,15 @@ ARGUMENT_SPEC = connection_arguments(
     users_role_allowed_to_join_external_tailnets={"type": "str"},
     network_flow_logging_on={"type": "bool"},
     regional_routing_on={"type": "bool"},
+    route_selection={
+        "type": "str",
+        "choices": [
+            "active-passive-failover",
+            "regional-routing",
+            "regional-routing-failover",
+            "magicroute",
+        ],
+    },
     posture_identity_collection_on={"type": "bool"},
     https_enabled={"type": "bool"},
     acls_externally_managed_on={"type": "bool"},
@@ -234,6 +261,8 @@ def main() -> None:
         mutually_exclusive=[
             ("api_token", "oauth_client_id"),
             ("api_token", "oauth_client_secret"),
+            # The API description says a request must not set both.
+            ("regional_routing_on", "route_selection"),
         ],
         supports_check_mode=True,
     )
