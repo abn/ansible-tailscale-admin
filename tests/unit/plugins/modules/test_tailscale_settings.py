@@ -27,6 +27,7 @@ CURRENT: dict[str, Any] = {
     "usersApprovalOn": False,
     "networkFlowLoggingOn": False,
     "regionalRoutingOn": False,
+    "routeSelection": "active-passive-failover",
     "httpsEnabled": True,
 }
 
@@ -217,6 +218,57 @@ def test_a_string_setting_is_sent(module_args: Any, module_result: Any, server: 
         tailscale_settings.main()
 
     assert server.patches == [{"aclsExternalLink": "https://example.com/policy"}]
+
+
+def test_a_route_selection_is_sent_as_the_field_the_api_names(
+    module_args: Any, module_result: Any, server: Any
+) -> None:
+    module_args({"api_token": TOKEN, "route_selection": "magicroute"})
+
+    with module_result.success() as result:
+        tailscale_settings.main()
+
+    assert result["changed_settings"] == ["routeSelection"]
+    assert server.patches == [{"routeSelection": "magicroute"}]
+
+
+def test_a_route_selection_already_in_place_writes_nothing(
+    module_args: Any, module_result: Any, server: Any
+) -> None:
+    module_args({"api_token": TOKEN, "route_selection": "active-passive-failover"})
+
+    with module_result.success() as result:
+        tailscale_settings.main()
+
+    assert result["changed"] is False
+    assert server.patches == []
+
+
+def test_an_unknown_route_selection_fails_before_any_request(
+    module_args: Any, module_result: Any, server: Any
+) -> None:
+    module_args({"api_token": TOKEN, "route_selection": "fastest"})
+
+    with module_result.failure() as result:
+        tailscale_settings.main()
+
+    assert "route_selection" in result["msg"]
+    assert server.requests == []
+
+
+def test_both_routing_options_fail_before_any_request(
+    module_args: Any, module_result: Any, server: Any
+) -> None:
+    """The API description says a request must not set both, so the module refuses the task."""
+    module_args(
+        {"api_token": TOKEN, "regional_routing_on": True, "route_selection": "regional-routing"}
+    )
+
+    with module_result.failure() as result:
+        tailscale_settings.main()
+
+    assert "mutually exclusive" in result["msg"]
+    assert server.requests == []
 
 
 def test_running_twice_converges(module_args: Any, module_result: Any, server: Any) -> None:
